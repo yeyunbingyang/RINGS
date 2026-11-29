@@ -13,21 +13,49 @@ function Test-ProjectEnvironment {
     }
     foreach ($file in @(
         'script/serve.mjs',
+        'script/prepare-workspace.mjs',
+        'script/preview.config.mjs',
         'script/workspace-store.mjs',
-        'prototypes/workspace-recovery/index.html',
-        'prototypes/workspace-recovery/gantt.html',
-        'prototypes/workspace-recovery/workspace-data.js',
-        'prototypes/workspace-recovery/workspace-storage.js',
-        'prototypes/workspace-recovery/workspace-scroll.js',
-        'prototypes/workspace-recovery/workspace-scroll.css'
+        'script/attachment-store.mjs',
+        'pnpm-lock.yaml',
+        'apps/client/workspace/index.html',
+        'apps/client/workspace/gantt.html'
     )) {
         if (-not (Test-Path -LiteralPath (Join-Path $projectRoot $file) -PathType Leaf)) {
             Write-Host "[检查] 缺少随插件交付的文件：$file"
             return 1
         }
     }
-    Write-Host "[检查] Node.js $version 与 RINGS 原型文件已就绪。"
+    & $node.Source (Join-Path $PSScriptRoot 'prepare-workspace.mjs') --check | Out-Host
+    $buildCode = $LASTEXITCODE
+    if ($buildCode -eq 10) {
+        Write-Host '[检查] React 工作台需要准备或重新构建。'
+        return 10
+    }
+    if ($buildCode -ne 0) { return $buildCode }
+    Write-Host "[检查] Node.js $version 与 React 工作台已就绪。"
     return 0
+}
+
+function Install-ProjectEnvironment {
+    Push-Location -LiteralPath $projectRoot
+    try {
+        $pnpm = Get-Command pnpm.cmd, pnpm.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        $npm = Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($pnpm) {
+            & $pnpm.Source install --frozen-lockfile | Out-Host
+        } elseif ($npm) {
+            & $npm.Source exec --yes --package=pnpm@10.30.0 -- pnpm install --frozen-lockfile | Out-Host
+        } else {
+            throw '需要在 PATH 中提供 pnpm 或 Node.js 随附的 npm，以安装 React 工作台依赖。'
+        }
+        if ($LASTEXITCODE -ne 0) { throw "安装 RINGS 依赖失败，退出码 $LASTEXITCODE。" }
+
+        & node.exe (Join-Path $PSScriptRoot 'prepare-workspace.mjs') | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "构建 React 工作台失败，退出码 $LASTEXITCODE。" }
+    } finally {
+        Pop-Location
+    }
 }
 
 function Start-ProjectApplication {

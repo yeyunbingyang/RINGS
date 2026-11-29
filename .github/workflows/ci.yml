@@ -26,19 +26,13 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: "22.12.0"
+          node-version: "24"
 
       - name: Install dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
-      - name: Type check
-        run: pnpm typecheck
-
-      - name: Unit and IndexedDB integration tests
-        run: pnpm test
-
-      - name: Build Web
-        run: pnpm build:web
+      - name: Verify Web builds and SQLite workbench
+        run: pnpm verify
 
   desktop:
     runs-on: windows-latest

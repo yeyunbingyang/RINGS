@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import { prepareWorkspace } from './prepare-workspace.mjs';
 import { createServer } from 'node:http';
 import { openWorkspaceStore, workspaceHandler } from './workspace-store.mjs';
 import { attachmentHandler } from './attachment-store.mjs';
@@ -10,42 +12,34 @@ if (host !== '127.0.0.1' || !Number.isInteger(port) || port < 1 || port > 65535)
 }
 
 const origin = `http://${host}:${port}`;
+let frontend;
+try {
+  frontend = prepareWorkspace();
+} catch (error) {
+  console.error(`[构建] ${error.message}`);
+  process.exit(1);
+}
+
+const workspacePage = readFileSync(join(frontend, 'index.html'));
+const pages = new Map([
+  ['/', workspacePage],
+  ['/index.html', workspacePage],
+  ['/gantt.html', readFileSync(join(frontend, 'gantt.html'))],
+]);
+const assetTypes = {
+  '.css': 'text/css',
+  '.js': 'text/javascript',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
+};
 const store = openWorkspaceStore();
 const workspaceApi = workspaceHandler(store);
 const attachmentApi = attachmentHandler();
-const prototype = readFileSync(new URL('../prototypes/workspace-recovery/index.html', import.meta.url), 'utf8');
-const workspaceData = readFileSync(new URL('../prototypes/workspace-recovery/workspace-data.js', import.meta.url), 'utf8');
-const workspaceStorage = readFileSync(new URL('../prototypes/workspace-recovery/workspace-storage.js', import.meta.url), 'utf8');
-const workspaceScrollScript = readFileSync(new URL('../prototypes/workspace-recovery/workspace-scroll.js', import.meta.url), 'utf8');
-const workspaceScrollStyle = readFileSync(new URL('../prototypes/workspace-recovery/workspace-scroll.css', import.meta.url), 'utf8');
-const gantt = readFileSync(new URL('../prototypes/workspace-recovery/gantt.html', import.meta.url), 'utf8');
-const page = prototype.replace('</aside>', `
-<div style="padding: 0 12px 12px">
-  <button type="button" class="secondary-button" id="rings-stop-service">退出服务</button>
-  <div role="status" id="rings-service-status"></div>
-</div>
-</aside>`).replace('</body>', `
-<script>
-  const stopButton = document.querySelector('#rings-stop-service');
-  const serviceStatus = document.querySelector('#rings-service-status');
-  stopButton.addEventListener('click', async () => {
-    stopButton.disabled = true;
-    try {
-      await window.ringsStorage.flush();
-      const response = await fetch('/shutdown', { method: 'POST' });
-      if (!response.ok) throw new Error('退出失败');
-      serviceStatus.textContent = '服务已退出，可以关闭此页面。';
-    } catch (error) {
-      serviceStatus.textContent = error.message || '退出失败，请重试。';
-      stopButton.disabled = false;
-    }
-  });
-</script>
-</body>`);
 
 function send(response, status, type, body) {
   response.writeHead(status, {
-    'Content-Type': `${type}; charset=utf-8`,
+    'Content-Type': type.startsWith('text/') ? `${type}; charset=utf-8` : type,
     'Cache-Control': 'no-store',
     'Content-Security-Policy': "frame-ancestors 'self' http://127.0.0.1:* tauri://localhost http://tauri.localhost https://tauri.localhost",
   });
@@ -65,20 +59,25 @@ const server = createServer((request, response) => {
     void attachmentApi(request, response, () => send(response, 404, 'text/plain', '附件接口不存在'));
   } else if (pathname === '/api/workspace' || pathname === '/api/workspace/import-backup') {
     void workspaceApi(request, response, () => {});
-  } else if (request.method === 'GET' && pathname === '/') {
-    send(response, 200, 'text/html', page);
   } else if (request.method === 'GET' && pathname === '/health') {
     send(response, 200, 'text/plain', 'OK');
-  } else if (request.method === 'GET' && pathname === '/workspace-data.js') {
-    send(response, 200, 'text/javascript', workspaceData);
-  } else if (request.method === 'GET' && pathname === '/workspace-storage.js') {
-    send(response, 200, 'text/javascript', workspaceStorage);
-  } else if (request.method === 'GET' && pathname === '/workspace-scroll.js') {
-    send(response, 200, 'text/javascript', workspaceScrollScript);
-  } else if (request.method === 'GET' && pathname === '/workspace-scroll.css') {
-    send(response, 200, 'text/css', workspaceScrollStyle);
-  } else if (request.method === 'GET' && pathname === '/gantt.html') {
-    send(response, 200, 'text/html', gantt);
+  } else if (request.method === 'GET' && pages.has(pathname)) {
+    send(response, 200, 'text/html', pages.get(pathname));
+  } else if (request.method === 'GET' && /^\/assets\/[A-Za-z0-9_-]+\.[a-z0-9]+$/.test(pathname)) {
+    const type = assetTypes[extname(pathname)];
+    if (type) {
+      try {
+        send(response, 200, type, readFileSync(join(frontend, pathname.slice(1))));
+        return;
+      } catch (error) {
+        if (error.code !== 'ENOENT') {
+          console.error(`[前端] ${error.message}`);
+          send(response, 500, 'text/plain', '无法读取前端文件');
+          return;
+        }
+      }
+    }
+    send(response, 404, 'text/plain', '前端文件不存在');
   } else if (request.method === 'POST' && pathname === '/shutdown') {
     if (request.headers.origin !== origin) {
       send(response, 403, 'text/plain', '无效的请求来源');

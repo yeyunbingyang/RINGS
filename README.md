@@ -6,13 +6,23 @@ RINGS 将信息捕捉、方向与目标规划、任务执行、可视化时间�
 
 ## 在 ToolOrbit 中使用
 
-文档和历史原型导入自 [yeyunbingyang/RINGS](https://github.com/yeyunbingyang/RINGS/tree/b6791c595c59f1be04d96946610888b28cca9e3e)。本机工作台沿用恢复版界面。在 ToolOrbit 的「插件」页打开 `productivity-RINGS`，或运行 `productivity-RINGS.bat` 选择「启动」。需要 Node.js 24 或更新版本。
+文档和历史原型导入自 [yeyunbingyang/RINGS](https://github.com/yeyunbingyang/RINGS/tree/b6791c595c59f1be04d96946610888b28cca9e3e)。本机工作台使用位于 [apps/client/workspace](apps/client/workspace) 的 React 前端，沿用恢复版的界面和业务流程。在 ToolOrbit 的「插件」页打开 `productivity-RINGS`，或运行 `productivity-RINGS.bat` 选择「启动」。需要 Node.js 24 或更新版本。首次启动会按锁文件安装依赖并构建前端，后续启动复用已有构建。
 
 首次打开时可建立空白工作台。如果当前浏览器的同一地址存在原型记录，启动界面也会提供导入选项。其他地址的原型记录可先从旧工作台导出 JSON，再在「设置」导入。
 
+从工作台导航或 `/gantt.html` 打开甘特图，都会读取同一份本机工作台数据。
+
 本机服务、ToolOrbit 托管入口和开发预览默认共用插件的 `data/rings.sqlite`；附件文件单独存放在 `data/attachments/`，大小不设上限。更换同一台电脑上的浏览器或端口会读取同一份工作台。设置可导出完整 JSON，导入前需确认并保留最近一次导入前副本。由于 JSON 备份只包含附件引用，长期备份需同时备份 `data/attachments/`，或在关闭全部 RINGS 实例后备份整个数据目录。插件启动日志和本机运行实例日志沿用现有入口。
 
-在 ToolOrbit 根目录运行 `node node_modules/vite/bin/vite.js --config plugins/public/productivity-RINGS/script/preview.config.mjs`，在 18761 查看热更新预览。测试可通过 `RINGS_DATA_DIR` 指定独立运行数据目录。
+在 RINGS 仓库根目录安装依赖，然后选择生产服务或开发预览：
+
+```bash
+pnpm install --frozen-lockfile
+pnpm start:workspace  # 本机工作台，端口 28702
+pnpm dev:workspace    # Vite 开发预览，端口 18761
+```
+
+也可使用 `node script/serve.mjs 127.0.0.1 <端口>` 指定本机服务端口。测试可通过 `RINGS_DATA_DIR` 指定独立运行数据目录。运行 `pnpm verify` 执行两个 React 前端的类型检查和构建、Web 单元测试及 SQLite 和附件测试。
 
 ## 文档入口
 
@@ -51,7 +61,7 @@ RINGS 将信息捕捉、方向与目标规划、任务执行、可视化时间�
 
 ## HTML 原型
 
-当前保留的原型是恢复版工作台：[入口页面](prototypes/workspace-recovery/index.html) 与 [甘特图视图](prototypes/workspace-recovery/gantt.html)。本机 ToolOrbit 工作台沿用该界面基线。原型使用浏览器 localStorage 演示数据，状态为 prototype_only，不代表正式应用已实现。
+当前保留的原型是恢复版工作台：[入口页面](prototypes/workspace-recovery/index.html) 与 [甘特图视图](prototypes/workspace-recovery/gantt.html)。这两份 HTML 保留作历史参考，使用浏览器 localStorage 演示数据。本机工作台由上面的 React 入口提供。
 
 早期 HTML 原型文件（执行库 / 候选事项 v0.1、v0.2，规划工作区 v0.8、v0.9）已从仓库移除；对应的页面规格、交付与验收文档仍保留在 `docs/` 中作为设计历史记录。
 
@@ -75,7 +85,7 @@ RINGS 将信息捕捉、方向与目标规划、任务执行、可视化时间�
 状态：prototype_only。原型使用浏览器 localStorage，不代表正式 API / 数据库已实现。
 
 
-## RINGS v1.0 正式应用骨架（Desktop + Web）
+## RINGS v1.0 独立应用骨架（Desktop + Web）
 
 v1.0 采用双端同时开发：Web 与 Desktop 共用 `apps/client` React SPA、Domain 和 Application；Desktop 由 Tauri 2 加载同一前端。
 

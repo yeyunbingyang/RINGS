@@ -35,6 +35,10 @@ function taskStatusLabel(task: Task): string {
   return labels[task.status];
 }
 
+function canScheduleTask(task: Task): boolean {
+  return !task.deletedAt && !["completed", "cancelled", "archived"].includes(task.status);
+}
+
 export default function App() {
   const [service, setService] = useState<RingsService | null>(null);
   const [platform, setPlatform] = useState<"Web" | "Desktop">("Web");
@@ -59,12 +63,10 @@ export default function App() {
     setTasks(nextTasks);
     setPlans(nextPlans);
     setSessions(nextSessions);
-    if (!scheduleTaskId) {
-      const firstOpen = nextTasks.find((task) =>
-        !task.deletedAt && !["completed", "cancelled", "archived"].includes(task.status)
-      );
-      if (firstOpen) setScheduleTaskId(firstOpen.id);
-    }
+    const schedulable = nextTasks.filter(canScheduleTask);
+    setScheduleTaskId((current) =>
+      schedulable.some((task) => task.id === current) ? current : schedulable[0]?.id ?? ""
+    );
   }
 
   useEffect(() => {
@@ -77,8 +79,8 @@ export default function App() {
         if (!mounted) return;
         setPlatform(runtime.platform);
         setStorage(runtime.storage);
-        setService(nextService);
         await refresh(nextService);
+        if (mounted) setService(nextService);
       } catch (cause) {
         if (mounted) setError(cause instanceof Error ? cause.message : "初始化失败。");
       } finally {
@@ -173,7 +175,10 @@ export default function App() {
         <button className="nav-item" disabled><span>⌑</span> 候选事项 <small>后续接入</small></button>
         <button className="nav-item" disabled><span>↗</span> 复盘中心 <small>后续接入</small></button>
         <div className="sidebar-bottom">
-          <div className="storage-indicator"><span className="status-dot" /> 本地数据已启用</div>
+          <div className="storage-indicator" role="status">
+            {service && <span className="status-dot" />}
+            {loading ? "正在初始化本地数据" : service ? "本地数据已启用" : "本地数据初始化失败"}
+          </div>
           <div className="sidebar-version">RINGS v1.0 · Foundation</div>
         </div>
       </aside>
@@ -195,7 +200,7 @@ export default function App() {
 
         {loading ? (
           <section className="panel loading-panel">正在初始化本地数据层…</section>
-        ) : (
+        ) : service && (
           <>
             <section className="stats-grid">
               <div className="stat-card"><span>有效任务</span><strong>{activeTasks.length}</strong></div>
@@ -277,7 +282,7 @@ export default function App() {
                       <span>选择任务</span>
                       <select value={scheduleTaskId} onChange={(event) => setScheduleTaskId(event.target.value)} required>
                         <option value="" disabled>选择一项任务</option>
-                        {activeTasks.filter((task) => !["completed", "cancelled", "archived"].includes(task.status)).map((task) => (
+                        {activeTasks.filter(canScheduleTask).map((task) => (
                           <option key={task.id} value={task.id}>{task.title}</option>
                         ))}
                       </select>
